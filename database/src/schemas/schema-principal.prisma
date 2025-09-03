@@ -1,0 +1,177 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model UtilisateurSysteme {
+  id                    Int                        @id @default(autoincrement())
+  adresseEmail          String                     @unique
+  motDePasseHash        String?
+  nomComplet            String?
+  parametresUtilisateur Json                       @default("{}")
+  dateCreation          DateTime                   @default(now())
+  dateMiseAJour         DateTime                   @updatedAt
+
+  comptesLies           CompteExterne[]
+  espacesProprietaire   EspaceTravail[]            @relation("ProprietaireEspace")
+  appartenancesEspaces  AppartenanceEspace[]
+  statutsArticles       StatutArticle[]
+  commentairesRediges   CommentaireArticle[]
+  messagesEnvoyes       MessageDiscussion[]
+}
+
+model CompteExterne {
+  id                     Int             @id @default(autoincrement())
+  fournisseurIdentite    String
+  identifiantFournisseur String
+  jetonAcces             String?
+  jetonRafraichissement  String?
+  expirationJeton        DateTime?
+  utilisateurId          Int
+  utilisateur            UtilisateurSysteme @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@unique([fournisseurIdentite, identifiantFournisseur])
+}
+
+model EspaceTravail {
+  id                Int                   @id @default(autoincrement())
+  nom               String
+  descriptionEspace String?
+  modePartage       Boolean               @default(false)
+  dateCreation      DateTime              @default(now())
+  dateMiseAJour     DateTime              @updatedAt
+
+  proprietaireId    Int
+  proprietaire      UtilisateurSysteme    @relation("ProprietaireEspace", fields: [proprietaireId], references: [id])
+
+  membresEspace     AppartenanceEspace[]
+  sourcesDonnees    SourceDonnees[]
+  messagesEspace    MessageDiscussion[]
+  invitationsEspace InvitationCollaboration[]
+}
+
+model AppartenanceEspace {
+  id              Int              @id @default(autoincrement())
+  roleUtilisateur RoleCollaborateur @default(COLLABORATEUR_SIMPLE)
+  utilisateurId   Int
+  espaceId        Int
+
+  utilisateur     UtilisateurSysteme @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  espace          EspaceTravail      @relation(fields: [espaceId], references: [id], onDelete: Cascade)
+
+  @@unique([utilisateurId, espaceId])
+}
+
+enum RoleCollaborateur {
+  PROPRIETAIRE
+  COLLABORATEUR_SIMPLE  
+  LECTEUR_SEUL
+}
+
+model SourceDonnees {
+  id                     Int              @id @default(autoincrement())
+  titreFeed              String
+  urlFeed                String
+  descriptionFeed        String?
+  categorieFeed          String?
+  frequenceMiseAJour     String?
+  statutSource           StatutSource     @default(ACTIF)
+  etagCache              String?
+  dernierModifie         String?
+  derniereRecuperation   DateTime?
+  dateCreation           DateTime         @default(now())
+  dateMiseAJour          DateTime         @updatedAt
+
+  espaceId               Int
+  espace                 EspaceTravail    @relation(fields: [espaceId], references: [id], onDelete: Cascade)
+
+  articlesAssocies       ArticleContenu[]
+
+  @@unique([espaceId, urlFeed])
+  @@index([espaceId])
+  @@index([categorieFeed])
+}
+
+enum StatutSource {
+  ACTIF
+  INACTIF
+}
+
+model ArticleContenu {
+  id                   Int       @id @default(autoincrement())
+  sourceId             Int
+  source               SourceDonnees @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  identifiantUnique    String?
+  urlArticle           String
+  titreArticle         String
+  auteurArticle        String?
+  datePublication      DateTime?
+  resumeArticle        String?
+  texteArticle         String?
+  dateCreation         DateTime  @default(now())
+
+  statutsLecture       StatutArticle[]
+  commentairesArticle  CommentaireArticle[]
+
+  @@unique([sourceId, urlArticle])
+  @@unique([sourceId, identifiantUnique])
+  @@index([datePublication])
+  @@index([sourceId, datePublication])
+}
+
+model StatutArticle {
+  id              Int      @id @default(autoincrement())
+  utilisateurId   Int
+  articleId       Int
+  estLu           Boolean  @default(false)
+  estFavori       Boolean  @default(false)
+
+  utilisateur     UtilisateurSysteme @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  article         ArticleContenu     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([utilisateurId, articleId])
+}
+
+model CommentaireArticle {
+  id              Int       @id @default(autoincrement())
+  articleId       Int
+  utilisateurId   Int
+  contenuCommentaire String @db.Text
+  dateCreation    DateTime  @default(now())
+  dateMiseAJour   DateTime  @updatedAt
+
+  article         ArticleContenu     @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  utilisateur     UtilisateurSysteme @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, dateCreation])
+  @@index([utilisateurId, dateCreation])
+}
+
+model MessageDiscussion {
+  id              Int       @id @default(autoincrement())
+  espaceId        Int
+  utilisateurId   Int
+  contenuMessage  String    @db.Text
+  dateCreation    DateTime  @default(now())
+
+  espace          EspaceTravail      @relation(fields: [espaceId], references: [id], onDelete: Cascade)
+  utilisateur     UtilisateurSysteme @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+
+  @@index([espaceId, dateCreation])
+  @@index([utilisateurId, dateCreation])
+}
+
+model InvitationCollaboration {
+  id              Int             @id @default(autoincrement())
+  emailDestinataire String
+  rolePropose     RoleCollaborateur
+  espaceId        Int
+  espace          EspaceTravail   @relation(fields: [espaceId], references: [id], onDelete: Cascade)
+  dateCreation    DateTime        @default(now())
+}

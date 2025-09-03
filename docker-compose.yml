@@ -1,0 +1,97 @@
+services:
+  # Base de données PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: infoflux-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: infoflux_db
+      POSTGRES_USER: infoflux_user
+      POSTGRES_PASSWORD: infoflux_secure_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - infoflux-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U infoflux_user -d infoflux_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis pour cache et jobs
+  redis:
+    image: redis:7-alpine
+    container_name: infoflux-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - infoflux-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Backend InfoFlux
+  backend:
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+    container_name: infoflux-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: "postgresql://infoflux_user:infoflux_secure_password@postgres:5432/infoflux_db?schema=public"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_URL: "redis://redis:6379"
+      JWT_SECRET: "votre_cle_jwt_super_securisee_changez_moi_en_production"
+      JWT_EXPIRES_IN: "7d"
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - infoflux-network
+    volumes:
+      - uploads:/app/uploads
+
+  # Frontend InfoFlux - Next.js
+  frontend:
+    build:
+      context: .
+      dockerfile: ./frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:3000
+    container_name: infoflux-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      PORT: 3001
+      HOSTNAME: "0.0.0.0"
+    ports:
+      - "5173:3001"
+    depends_on:
+      - backend
+    networks:
+      - infoflux-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  uploads:
+
+networks:
+  infoflux-network:
+    driver: bridge

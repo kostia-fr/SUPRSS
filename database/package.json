@@ -1,0 +1,23 @@
+{
+  "name": "suprss-database-refactorise",
+  "version": "2.0.0",
+  "description": "Couche d'accès aux données refactorisée pour SUPRSS",
+  "author": "Équipe SUPRSS",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "tsc",
+    "db:generate": "prisma generate --schema=./src/schemas/schema-principal.prisma",
+    "db:push": "prisma db push --schema=./src/schemas/schema-principal.prisma",
+    "db:migrate": "prisma migrate dev --schema=./src/schemas/schema-principal.prisma",
+    "db:studio": "prisma studio --schema=./src/schemas/schema-principal.prisma"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.6",
+    "@prisma/client": "^6.14.0"
+  },
+  "devDependencies": {
+    "prisma": "^6.14.0",
+    "typescript": "^5.7.3"
+  }
+}
